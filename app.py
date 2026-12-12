@@ -46,7 +46,7 @@ async def html_errors(request: Request, exc: StarletteHTTPException):
         '<!doctype html><html lang="tr"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{exc.status_code}</title>"
-        '<link rel="stylesheet" href="/static/style.css"></head><body>'
+        '<link rel="icon" href="/static/favicon.svg"><link rel="stylesheet" href="/static/style.css"></head><body>'
         f'<main class="wrap error-page"><h1>{exc.status_code}</h1><p>{html.escape(message)}</p>'
         '<a class="secondary" href="/">Ana sayfaya dön</a></main></body></html>'
     )

@@ -10,19 +10,22 @@
     try {
       var t = localStorage.getItem("theme");
       if (t === "dark" || t === "light") document.documentElement.dataset.theme = t;
+      if (localStorage.getItem("side") === "closed") document.documentElement.classList.add("collapsed");
     } catch (e) {}
   })();
 </script>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header class="wrap">
+<header class="sidebar">
   <div class="head-row">
     <div>
       <h1>Link kısaltıcı</h1>
       <p class="tagline">Tıklamaları sayan kısa linkler</p>
     </div>
-    <nav aria-label="Sayfalar"><a href="/">Ana sayfa</a><a href="/linkler" aria-current="page">Linklerim</a><a href="/istatistik">İstatistik</a></nav>
+    <button id="side-toggle" class="icon-btn side-toggle" type="button" aria-label="Kenar çubuğunu daralt">«</button>
+    <nav aria-label="Sayfalar"><a href="/"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg><span>Ana sayfa</span></a><a href="/linkler" aria-current="page"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 15l6-6M11 6l1-1a5 5 0 017 7l-1 1M13 18l-1 1a5 5 0 01-7-7l1-1"/></svg><span>Linklerim</span></a><a href="/istatistik"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V10M12 21V3M19 21v-7"/></svg><span>İstatistik</span></a></nav>
     <button id="theme-toggle" class="icon-btn" type="button" aria-label="Temayı değiştir">◐</button>
   </div>
 </header>

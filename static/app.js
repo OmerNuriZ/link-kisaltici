@@ -78,6 +78,36 @@
     try { localStorage.setItem("theme", next); } catch (err) { /* depolama kapalı */ }
   });
 
+  /* ---------- Kenar çubuğu ---------- */
+
+  const sideBtn = $("side-toggle");
+  function labelSide() {
+    const closed = document.documentElement.classList.contains("collapsed");
+    sideBtn.textContent = closed ? "»" : "«";
+    sideBtn.setAttribute("aria-label", closed ? "Kenar çubuğunu aç" : "Kenar çubuğunu daralt");
+    sideBtn.setAttribute("aria-expanded", String(!closed));
+    sideBtn.title = sideBtn.getAttribute("aria-label");
+  }
+  labelSide();
+  sideBtn.addEventListener("click", () => {
+    const closed = document.documentElement.classList.toggle("collapsed");
+    try { localStorage.setItem("side", closed ? "closed" : "open"); } catch (err) { /* depolama kapalı */ }
+    labelSide();
+  });
+  for (const a of document.querySelectorAll("nav a")) a.title = a.textContent.trim();
+
+  function siteAvatar(url) {
+    let host = "?";
+    try { host = new URL(url).hostname.replace(/^www\./, "") || "?"; } catch (err) { /* geçersiz adres */ }
+    const el = document.createElement("span");
+    el.className = "avatar";
+    el.setAttribute("aria-hidden", "true");
+    el.textContent = host[0];
+    el.style.setProperty("--hue", String([...host].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 0)));
+    el.title = host;
+    return el;
+  }
+
   function formatNumber(value) {
     const n = Number(value) || 0;
     try {
@@ -85,6 +115,23 @@
     } catch (err) {
       return String(n);
     }
+  }
+
+  // Sayılar yalnız ilk açılışta sıfırdan sayar.
+  function countUp(el, value) {
+    const target = Number(value) || 0;
+    const still = document.documentElement.classList.contains("ready") ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (still || document.hidden || target === 0) {
+      el.textContent = formatNumber(target);
+      return;
+    }
+    const start = performance.now();
+    (function step(now) {
+      const t = Math.min(1, Math.max(0, (now - start) / 700));
+      el.textContent = formatNumber(Math.round(target * (1 - Math.pow(1 - t, 3))));
+      if (t < 1) requestAnimationFrame(step);
+    })(start);
   }
 
   function toast(message, type) {
@@ -218,9 +265,9 @@
         return;
       }
       const data = await res.json();
-      sumLinks.textContent = formatNumber(data.total_links);
-      sumClicks.textContent = formatNumber(data.total_clicks);
-      sumToday.textContent = formatNumber(data.today_clicks);
+      countUp(sumLinks, data.total_links);
+      countUp(sumClicks, data.total_clicks);
+      countUp(sumToday, data.today_clicks);
       if (data.top && data.top.code) {
         const clicks = Number(data.top.clicks) || 0;
         sumTop.textContent = "/" + data.top.code + " (" + formatNumber(clicks) + ")";
@@ -285,7 +332,7 @@
       actionButton("Sil", "Sil: " + shortUrl, () => deleteLink(code), "btn-danger")
     );
 
-    item.append(main, actions);
+    item.append(siteAvatar(link.url), main, actions);
     return item;
   }
 
@@ -458,7 +505,7 @@
     const svg = svgEl("svg");
     svg.setAttribute("class", "spark");
     svg.setAttribute("viewBox", "0 0 " + VW + " " + VH);
-    svg.setAttribute("role", "img");
+    svg.setAttribute("role", "group");
     svg.setAttribute("aria-label", "Günlük tıklama grafiği; toplam " + total + " tıklama");
 
     for (const frac of [0, 0.5, 1]) {
@@ -481,6 +528,7 @@
 
     const path = svgEl("path");
     path.setAttribute("class", "spark-line");
+    path.setAttribute("pathLength", "1");
     let lineD = "";
     linePoints.forEach((p, i) => {
       lineD += (i === 0 ? "M " : " L ") + p.x + " " + p.y;
@@ -494,9 +542,13 @@
       dot.setAttribute("cx", String(p.x));
       dot.setAttribute("cy", String(p.y));
       dot.setAttribute("r", "4");
-      const title = svgEl("title");
-      title.textContent = formatDay(p.day.date) + ": " + formatNumber(p.day.count) + " tıklama";
-      dot.appendChild(title);
+      const text = formatDay(p.day.date) + ": " + formatNumber(p.day.count) + " tıklama";
+      dot.setAttribute("tabindex", "0");
+      dot.setAttribute("aria-label", text);
+      dot.addEventListener("focus", () => showTip(p));
+      dot.addEventListener("blur", hideTip);
+      p.dot = dot;
+      p.text = text;
       svg.appendChild(dot);
     }
 
@@ -522,7 +574,35 @@
       svg.appendChild(lastLabel);
     }
 
-    section.appendChild(svg);
+    const box = document.createElement("div");
+    box.className = "chart-box";
+    const tip = document.createElement("div");
+    tip.className = "chart-tip";
+    tip.hidden = true;
+    box.append(svg, tip);
+
+    function showTip(p) {
+      for (const other of points) other.dot.classList.toggle("active", other === p);
+      tip.textContent = p.text;
+      tip.hidden = false;
+      // Kutu kenardan taşmasın diye yatay konum sınırlanır.
+      const width = box.clientWidth;
+      const half = tip.offsetWidth / 2;
+      tip.style.left = Math.min(width - half, Math.max(half, (p.x / VW) * width)) + "px";
+      tip.style.top = (p.y / VH) * svg.getBoundingClientRect().height + "px";
+    }
+    function hideTip() {
+      tip.hidden = true;
+      for (const p of points) p.dot.classList.remove("active");
+    }
+    svg.addEventListener("pointermove", (event) => {
+      const rect = svg.getBoundingClientRect();
+      const x = ((event.clientX - rect.left) / rect.width) * VW;
+      showTip(points.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a)));
+    });
+    svg.addEventListener("pointerleave", hideTip);
+
+    section.appendChild(box);
     return section;
   }
 
@@ -757,4 +837,5 @@
   loadLinks({ silent: false });
   loadSummary(false);
   loadStats();
+  window.setTimeout(() => document.documentElement.classList.add("ready"), 1500);
 })();
