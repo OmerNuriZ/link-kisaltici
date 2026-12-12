@@ -2,11 +2,15 @@
 
 (function () {
   const $ = (id) => document.getElementById(id);
+  const SVG_NS = "http://www.w3.org/2000/svg";
 
   const form = $("link-form");
   const urlInput = $("url");
   const aliasInput = $("alias");
   const expiresInput = $("expires");
+  const passwordInput = $("password");
+  const maxClicksInput = $("max-clicks");
+  const moreOptions = $("more-options");
   const submitBtn = $("submit-btn");
   const formMsg = $("form-msg");
   const result = $("result");
@@ -17,11 +21,23 @@
   const linkList = $("link-list");
   const emptyState = $("empty-state");
   const refreshBtn = $("refresh-btn");
+  const searchInput = $("search");
+  const toastsEl = $("toasts");
   const dialog = $("detail-dialog");
   const detailTitle = $("detail-title");
   const detailBody = $("detail-body");
+  const sumLinks = $("sum-links");
+  const sumClicks = $("sum-clicks");
+  const sumToday = $("sum-today");
+  const sumTop = $("sum-top");
 
-  const FIELD_LABELS = { url: "URL", alias: "Kısa ad", expires_days: "Geçerlilik (gün)" };
+  const FIELD_LABELS = {
+    url: "URL",
+    alias: "Kısa ad",
+    expires_days: "Geçerlilik (gün)",
+    password: "Şifre",
+    max_clicks: "Tıklama sınırı",
+  };
   const MSG_MAP = {
     "Field required": "Bu alan zorunlu.",
     "Input should be a valid integer": "Geçerli bir tam sayı girin.",
@@ -36,11 +52,29 @@
     "Alias zaten kullanımda": "Bu kısa ad zaten kullanımda.",
   };
 
+  let allLinks = [];
   let lastShort = "";
   let copyTimer = 0;
   let listLoading = false;
   let queuedLoad = null;
   let detailRequest = 0;
+
+  function formatNumber(value) {
+    const n = Number(value) || 0;
+    try {
+      return n.toLocaleString("tr-TR");
+    } catch (err) {
+      return String(n);
+    }
+  }
+
+  function toast(message, type) {
+    const el = document.createElement("div");
+    el.className = "toast" + (type === "error" ? " toast-error" : type === "success" ? " toast-success" : "");
+    el.textContent = message;
+    toastsEl.appendChild(el);
+    window.setTimeout(() => el.remove(), 3200);
+  }
 
   function setAlert(el, messages) {
     el.replaceChildren();
@@ -93,6 +127,15 @@
     return location.origin + "/" + encodeURIComponent(String(code));
   }
 
+  function focusField(input) {
+    if (moreOptions && !moreOptions.open && moreOptions.contains(input)) moreOptions.open = true;
+    input.focus();
+  }
+
+  form.addEventListener("invalid", (event) => {
+    if (moreOptions && moreOptions.contains(event.target)) moreOptions.open = true;
+  }, true);
+
   function isHttpUrl(value) {
     try {
       const parsed = new URL(value);
@@ -127,15 +170,51 @@
     return anchor;
   }
 
-  function actionButton(label, ariaLabel, onClick) {
+  function actionButton(label, ariaLabel, onClick, extraClass) {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "secondary";
+    button.className = "secondary" + (extraClass ? " " + extraClass : "");
     button.textContent = label;
     button.setAttribute("aria-label", ariaLabel);
     button.addEventListener("click", onClick);
     return button;
   }
+
+  function badge(text, kind, title) {
+    const el = document.createElement("span");
+    el.className = "badge" + (kind ? " badge-" + kind : "");
+    el.textContent = text;
+    if (title) el.title = title;
+    return el;
+  }
+
+  /* ---------- Özet ---------- */
+
+  async function loadSummary(silent) {
+    try {
+      const res = await fetch("/api/summary", { cache: "no-store" });
+      if (!res.ok) {
+        if (!silent) toast("Özet yüklenemedi (HTTP " + res.status + ").", "error");
+        return;
+      }
+      const data = await res.json();
+      sumLinks.textContent = formatNumber(data.total_links);
+      sumClicks.textContent = formatNumber(data.total_clicks);
+      sumToday.textContent = formatNumber(data.today_clicks);
+      if (data.top && data.top.code) {
+        const clicks = Number(data.top.clicks) || 0;
+        sumTop.textContent = String(data.top.code) + " — " + formatNumber(clicks);
+        sumTop.title = String(data.top.code) + " — " + formatNumber(clicks) + " tıklama";
+      } else {
+        sumTop.textContent = "—";
+        sumTop.title = "Henüz tıklama yok";
+      }
+    } catch (err) {
+      if (!silent) toast("Özet yüklenemedi. Sunucuya ulaşılamıyor.", "error");
+    }
+  }
+
+  /* ---------- Liste ---------- */
 
   function buildLinkItem(link) {
     const code = String(link.code);
@@ -148,7 +227,8 @@
     const main = document.createElement("div");
     main.className = "link-main";
 
-    const shortLink = externalLink("short-link", shortUrl, shortUrl);
+    const shortLink = externalLink("short-link", code, shortUrl);
+    shortLink.title = shortUrl;
     const targetLink = externalLink("target-link", String(link.url), link.url);
     targetLink.title = String(link.url);
 
@@ -158,37 +238,55 @@
     const clicksEl = document.createElement("span");
     clicksEl.append("Tıklama: ");
     const clicksStrong = document.createElement("strong");
-    clicksStrong.textContent = String(clicks);
+    clicksStrong.textContent = formatNumber(clicks);
     clicksEl.appendChild(clicksStrong);
 
     const expiryEl = document.createElement("span");
-    expiryEl.textContent = "Son geçerlilik: " + describeExpiry(link.expires_at);
+    expiryEl.textContent = "Geçerlilik: " + describeExpiry(link.expires_at);
 
     meta.append(clicksEl, expiryEl);
+
+    if (link.has_password) {
+      meta.appendChild(badge("Şifreli", "lock", "Bu link şifreyle korunuyor"));
+    }
+    const limit = Number(link.max_clicks) || 0;
+    if (limit > 0) {
+      meta.appendChild(badge("Sınır: " + formatNumber(limit), "limit", "En fazla " + formatNumber(limit) + " tıklama"));
+    }
+
     main.append(shortLink, targetLink, meta);
 
     const actions = document.createElement("div");
     actions.className = "link-actions";
     actions.append(
+      actionButton("Kopyala", "Kopyala: " + shortUrl, () => copyShort(shortUrl)),
       actionButton("İstatistik", "İstatistik: " + shortUrl, () => openStats(code)),
-      actionButton("QR", "QR kod: " + shortUrl, () => openQr(code))
+      actionButton("QR", "QR kod: " + shortUrl, () => openQr(code)),
+      actionButton("Sil", "Sil: " + shortUrl, () => deleteLink(code), "btn-danger")
     );
 
     item.append(main, actions);
     return item;
   }
 
-  function renderLinks(links) {
-    const items = Array.isArray(links) ? links : [];
+  function renderFiltered() {
+    const query = searchInput.value.trim().toLowerCase();
+    const items = query
+      ? allLinks.filter((link) =>
+          String(link.code).toLowerCase().includes(query) ||
+          String(link.url).toLowerCase().includes(query))
+      : allLinks;
+
     linkList.replaceChildren();
     if (items.length === 0) {
+      emptyState.textContent = allLinks.length === 0
+        ? "Henüz link yok. İlk linkinizi yukarıdan oluşturun."
+        : "Aramanızla eşleşen link yok.";
       emptyState.hidden = false;
       return;
     }
     emptyState.hidden = true;
-    for (const link of items) {
-      linkList.appendChild(buildLinkItem(link));
-    }
+    for (const link of items) linkList.appendChild(buildLinkItem(link));
   }
 
   async function loadLinks(options) {
@@ -202,14 +300,22 @@
     try {
       const res = await fetch("/api/links", { cache: "no-store" });
       if (!res.ok) {
-        if (!silent) setAlert(listMsg, await parseErrorResponse(res));
+        const messages = await parseErrorResponse(res);
+        if (!silent) {
+          setAlert(listMsg, messages);
+          toast(messages.join(" "), "error");
+        }
         return;
       }
       const links = await res.json();
-      renderLinks(links);
+      allLinks = Array.isArray(links) ? links : [];
+      renderFiltered();
       setAlert(listMsg, []);
     } catch (err) {
-      if (!silent) setAlert(listMsg, ["Linkler yüklenemedi. Sunucuya ulaşılamıyor."]);
+      if (!silent) {
+        setAlert(listMsg, ["Linkler yüklenemedi. Sunucuya ulaşılamıyor."]);
+        toast("Linkler yüklenemedi. Sunucuya ulaşılamıyor.", "error");
+      }
     } finally {
       listLoading = false;
       if (queuedLoad !== null) {
@@ -217,6 +323,24 @@
         queuedLoad = null;
         loadLinks(next);
       }
+    }
+  }
+
+  async function deleteLink(code) {
+    const shortUrl = shortUrlFor(code);
+    if (!window.confirm(shortUrl + " adresindeki link silinsin mi? Bu işlem geri alınamaz.")) return;
+    try {
+      const res = await fetch("/api/links/" + encodeURIComponent(code), { method: "DELETE" });
+      if (!res.ok) {
+        const messages = await parseErrorResponse(res);
+        toast(messages.join(" "), "error");
+        return;
+      }
+      toast("Link silindi.", "success");
+      loadLinks({ silent: true });
+      loadSummary(true);
+    } catch (err) {
+      toast("Link silinemedi. Sunucuya ulaşılamıyor.", "error");
     }
   }
 
@@ -245,6 +369,17 @@
     return ok;
   }
 
+  async function copyShort(text) {
+    const ok = await copyText(text);
+    if (ok) {
+      toast("Kopyalandı", "success");
+    } else {
+      toast("Kopyalanamadı; linki seçip elle kopyalayabilirsiniz.", "error");
+    }
+  }
+
+  /* ---------- Dialog ---------- */
+
   function showDialog() {
     if (typeof dialog.showModal === "function") {
       if (!dialog.open) dialog.showModal();
@@ -260,6 +395,172 @@
     alert.setAttribute("role", "alert");
     alert.textContent = message;
     detailBody.replaceChildren(alert);
+  }
+
+  function svgEl(name) {
+    return document.createElementNS(SVG_NS, name);
+  }
+
+  function buildDailyChart(days, total) {
+    const section = document.createElement("section");
+    section.className = "chart";
+
+    const heading = document.createElement("h3");
+    heading.textContent = "Günlük tıklama";
+    section.appendChild(heading);
+
+    const data = days
+      .map((d) => ({ date: String(d.date), count: Number(d.count) || 0 }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    if (data.length === 0) {
+      const note = document.createElement("p");
+      note.className = "note";
+      note.textContent = "Henüz günlük tıklama verisi yok.";
+      section.appendChild(note);
+      return section;
+    }
+
+    const VW = 600, VH = 210, padL = 12, padR = 12, padT = 16, padB = 20;
+    const innerW = VW - padL - padR;
+    const innerH = VH - padT - padB;
+    const base = padT + innerH;
+    const max = Math.max(1, ...data.map((d) => d.count));
+    const round = (n) => Math.round(n * 10) / 10;
+
+    const points = data.map((d, i) => ({
+      x: round(data.length === 1 ? VW / 2 : padL + (i * innerW) / (data.length - 1)),
+      y: round(base - (d.count / max) * innerH),
+      day: d,
+    }));
+
+    let linePoints = points;
+    if (points.length === 1) {
+      linePoints = [{ x: padL, y: points[0].y }, { x: VW - padR, y: points[0].y }];
+    }
+
+    const svg = svgEl("svg");
+    svg.setAttribute("class", "spark");
+    svg.setAttribute("viewBox", "0 0 " + VW + " " + VH);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Günlük tıklama grafiği; toplam " + total + " tıklama");
+
+    for (const frac of [0, 0.5, 1]) {
+      const line = svgEl("line");
+      line.setAttribute("class", "spark-grid");
+      line.setAttribute("x1", String(padL));
+      line.setAttribute("x2", String(VW - padR));
+      line.setAttribute("y1", String(round(padT + innerH * frac)));
+      line.setAttribute("y2", String(round(padT + innerH * frac)));
+      svg.appendChild(line);
+    }
+
+    const area = svgEl("path");
+    area.setAttribute("class", "spark-area");
+    let areaD = "M " + linePoints[0].x + " " + base;
+    for (const p of linePoints) areaD += " L " + p.x + " " + p.y;
+    areaD += " L " + linePoints[linePoints.length - 1].x + " " + base + " Z";
+    area.setAttribute("d", areaD);
+    svg.appendChild(area);
+
+    const path = svgEl("path");
+    path.setAttribute("class", "spark-line");
+    let lineD = "";
+    linePoints.forEach((p, i) => {
+      lineD += (i === 0 ? "M " : " L ") + p.x + " " + p.y;
+    });
+    path.setAttribute("d", lineD);
+    svg.appendChild(path);
+
+    for (const p of points) {
+      const dot = svgEl("circle");
+      dot.setAttribute("class", "spark-dot");
+      dot.setAttribute("cx", String(p.x));
+      dot.setAttribute("cy", String(p.y));
+      dot.setAttribute("r", "4");
+      const title = svgEl("title");
+      title.textContent = formatDay(p.day.date) + ": " + formatNumber(p.day.count) + " tıklama";
+      dot.appendChild(title);
+      svg.appendChild(dot);
+    }
+
+    const firstLabel = svgEl("text");
+    firstLabel.setAttribute("x", String(points.length === 1 ? VW / 2 : padL));
+    firstLabel.setAttribute("y", String(VH - 4));
+    firstLabel.setAttribute("text-anchor", points.length === 1 ? "middle" : "start");
+    firstLabel.setAttribute("fill", "currentColor");
+    firstLabel.setAttribute("font-size", "11");
+    firstLabel.setAttribute("opacity", ".6");
+    firstLabel.textContent = formatDay(data[0].date);
+    svg.appendChild(firstLabel);
+
+    if (data.length > 1) {
+      const lastLabel = svgEl("text");
+      lastLabel.setAttribute("x", String(VW - padR));
+      lastLabel.setAttribute("y", String(VH - 4));
+      lastLabel.setAttribute("text-anchor", "end");
+      lastLabel.setAttribute("fill", "currentColor");
+      lastLabel.setAttribute("font-size", "11");
+      lastLabel.setAttribute("opacity", ".6");
+      lastLabel.textContent = formatDay(data[data.length - 1].date);
+      svg.appendChild(lastLabel);
+    }
+
+    section.appendChild(svg);
+    return section;
+  }
+
+  function buildBarSection(title, entries) {
+    const section = document.createElement("section");
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+    section.appendChild(heading);
+
+    const items = (Array.isArray(entries) ? entries : []).filter(
+      (entry) => entry && typeof entry === "object"
+    );
+    if (items.length === 0) {
+      const note = document.createElement("p");
+      note.className = "note";
+      note.textContent = "Veri yok.";
+      section.appendChild(note);
+      return section;
+    }
+
+    const max = Math.max(1, ...items.map((entry) => Number(entry.count) || 0));
+    const list = document.createElement("ul");
+    list.className = "bars";
+
+    for (const entry of items) {
+      const count = Number(entry.count) || 0;
+      const name = entry.name ? String(entry.name) : "Bilinmiyor";
+
+      const row = document.createElement("li");
+      row.className = "bar-row";
+
+      const label = document.createElement("span");
+      label.className = "bar-label";
+      label.textContent = name;
+      label.title = name;
+
+      const track = document.createElement("div");
+      track.className = "bar-track";
+      track.setAttribute("aria-hidden", "true");
+      const fill = document.createElement("div");
+      fill.className = "bar-fill";
+      fill.style.width = ((count / max) * 100).toFixed(1) + "%";
+      track.appendChild(fill);
+
+      const value = document.createElement("span");
+      value.className = "bar-value";
+      value.textContent = formatNumber(count);
+
+      row.append(label, track, value);
+      list.appendChild(row);
+    }
+
+    section.appendChild(list);
+    return section;
   }
 
   async function openStats(code) {
@@ -301,55 +602,16 @@
     summary.className = "stat-total";
     summary.append("Toplam tıklama: ");
     const totalStrong = document.createElement("strong");
-    totalStrong.textContent = String(total);
+    totalStrong.textContent = formatNumber(total);
     summary.appendChild(totalStrong);
 
-    detailBody.replaceChildren(summary);
-
-    if (daily.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "note";
-      empty.textContent = "Bu linke henüz tıklanmadı.";
-      detailBody.appendChild(empty);
-      return;
-    }
-
-    const chart = document.createElement("div");
-    chart.className = "chart";
-    chart.setAttribute("role", "group");
-    chart.setAttribute("aria-label", "Günlük tıklama grafiği, toplam " + total + " tıklama");
-
-    let max = 1;
-    for (const day of daily) max = Math.max(max, Number(day.count) || 0);
-
-    for (const day of daily) {
-      const count = Number(day.count) || 0;
-      const dateLabel = formatDay(day.date);
-
-      const row = document.createElement("div");
-      row.className = "chart-row";
-      row.title = dateLabel + ": " + count + " tıklama";
-
-      const dateEl = document.createElement("span");
-      dateEl.className = "chart-date";
-      dateEl.textContent = dateLabel;
-
-      const track = document.createElement("div");
-      track.className = "chart-track";
-      const bar = document.createElement("div");
-      bar.className = "chart-bar";
-      bar.style.width = ((count / max) * 100).toFixed(1) + "%";
-      track.appendChild(bar);
-
-      const countEl = document.createElement("span");
-      countEl.className = "chart-count";
-      countEl.textContent = String(count);
-
-      row.append(dateEl, track, countEl);
-      chart.appendChild(row);
-    }
-
-    detailBody.appendChild(chart);
+    detailBody.replaceChildren(
+      summary,
+      buildDailyChart(daily, total),
+      buildBarSection("Tarayıcılar", data.browsers),
+      buildBarSection("Cihazlar", data.devices),
+      buildBarSection("Kaynaklar", data.referrers)
+    );
   }
 
   function openQr(code) {
@@ -382,6 +644,8 @@
     showDialog();
   }
 
+  /* ---------- Form ---------- */
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!form.reportValidity()) return;
@@ -403,10 +667,24 @@
       const days = Number(expiresRaw);
       if (!Number.isInteger(days) || days < 1 || days > 3650) {
         setAlert(formMsg, ["Geçerlilik 1 ile 3650 gün arasında bir tam sayı olmalı."]);
-        expiresInput.focus();
+        focusField(expiresInput);
         return;
       }
       payload.expires_days = days;
+    }
+
+    const password = passwordInput.value;
+    if (password !== "") payload.password = password;
+
+    const maxRaw = maxClicksInput.value.trim();
+    if (maxRaw !== "") {
+      const maxClicks = Number(maxRaw);
+      if (!Number.isInteger(maxClicks) || maxClicks < 1) {
+        setAlert(formMsg, ["Tıklama sınırı 1 veya daha büyük bir tam sayı olmalı."]);
+        focusField(maxClicksInput);
+        return;
+      }
+      payload.max_clicks = maxClicks;
     }
 
     setAlert(formMsg, []);
@@ -422,6 +700,7 @@
       });
       if (!res.ok) {
         setAlert(formMsg, await parseErrorResponse(res));
+        if (res.status === 409 && moreOptions) moreOptions.open = true;
         return;
       }
       const data = await res.json();
@@ -433,7 +712,9 @@
         result.hidden = false;
       }
       form.reset();
+      toast("Link oluşturuldu.", "success");
       loadLinks({ silent: true });
+      loadSummary(true);
     } catch (err) {
       setAlert(formMsg, ["Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin."]);
     } finally {
@@ -448,14 +729,27 @@
     copyMsg.textContent = ok
       ? "Kısa link kopyalandı."
       : "Kopyalanamadı; linki seçip elle kopyalayabilirsiniz.";
+    if (ok) {
+      toast("Kopyalandı", "success");
+    } else {
+      toast("Kopyalanamadı; linki seçip elle kopyalayabilirsiniz.", "error");
+    }
     window.clearTimeout(copyTimer);
     copyTimer = window.setTimeout(() => {
       copyMsg.textContent = "";
     }, 2500);
   });
 
-  refreshBtn.addEventListener("click", () => loadLinks({ silent: false }));
-  window.addEventListener("focus", () => loadLinks({ silent: true }));
+  searchInput.addEventListener("input", renderFiltered);
+  refreshBtn.addEventListener("click", () => {
+    loadLinks({ silent: false });
+    loadSummary(false);
+  });
+  window.addEventListener("focus", () => {
+    loadLinks({ silent: true });
+    loadSummary(true);
+  });
 
   loadLinks({ silent: false });
+  loadSummary(false);
 })();

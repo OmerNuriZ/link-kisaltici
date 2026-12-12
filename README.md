@@ -14,6 +14,9 @@ Verilen bir URL için rastgele 6 karakterlik bir kod ya da seçilen özel bir k�
 - PNG biçiminde QR kod
 - Web arayüzü: link oluşturma, kopyalama, listeleme, istatistik ve QR görüntüleme
 - En fazla 2048 karakterlik `http`/`https` URL kabulü
+- Şifreli link (scrypt ile hash'lenir) ve tıklama sınırı
+- Tarayıcı, cihaz ve kaynak istatistiği (IP adresi saklanmaz)
+- Link silme ve arama, özet kutuları, koyu/açık tema
 
 ## Teknoloji
 
@@ -63,12 +66,16 @@ pytest
 | `GET` | `/api/links/{code}/qr` | Link için PNG QR kod döndürür |
 | `GET` | `/{code}` | Asıl adrese `302` yönlendirir ve tıklamayı kaydeder |
 | `GET` | `/` | Web arayüzünü sunar |
+| `POST` | `/{code}` | Şifreli linkte şifreyi doğrular |
+| `DELETE` | `/api/links/{code}` | Linki ve tıklamalarını siler → `204` |
+| `GET` | `/api/summary` | Toplam link, tıklama, bugünkü tıklama, en popüler link |
 
 Kullanımda olan bir `alias` için `409`, bulunmayan bir kod için `404`, süresi dolmuş bir link için `410` döner.
 
 ## Bilinen sınırlar
 
 - Giriş sistemi yoktur; arayüz ve API kimlik doğrulaması yapmaz.
+- Link şifresi yalnız yönlendirmeyi korur: arayüze erişen herkes hedef adresi görür. Şifre deneme sınırı yoktur.
 - Yalnızca yerel kullanım için tasarlanmıştır; internete açık bir sunucuda kullanılmak üzere değildir.
 - QR kod, isteğin geldiği adresi (ör. `http://localhost:8000/...`) kodlar; bu nedenle telefon kamerasıyla okutulduğunda açılmaz.
 
@@ -90,6 +97,9 @@ For a given URL it generates a random 6-character code or uses a custom alias. R
 - QR code as PNG
 - Web interface: create links, copy them, list them, view statistics and QR codes
 - Accepts `http`/`https` URLs up to 2048 characters
+- Password-protected links (hashed with scrypt) and click limits
+- Browser, device and referrer statistics (no IP addresses stored)
+- Delete and search links, summary cards, dark/light theme
 
 ## Tech stack
 
@@ -139,11 +149,15 @@ pytest
 | `GET` | `/api/links/{code}/qr` | Returns a PNG QR code for the link |
 | `GET` | `/{code}` | Redirects to the original URL with `302` and records the click |
 | `GET` | `/` | Serves the web interface |
+| `POST` | `/{code}` | Checks the password of a protected link |
+| `DELETE` | `/api/links/{code}` | Deletes the link and its clicks → `204` |
+| `GET` | `/api/summary` | Total links, clicks, today's clicks, most popular link |
 
 An alias already in use returns `409`, an unknown code returns `404`, and an expired link returns `410`.
 
 ## Known limitations
 
 - There is no login system; neither the interface nor the API performs authentication.
+- A link password protects only the redirect: anyone with access to the interface can see the target URL. There is no limit on password attempts.
 - It is intended for local use only and is not meant to be deployed on a public server.
 - The QR code encodes the address the request came from (e.g. `http://localhost:8000/...`), so it will not open when scanned with a phone camera.
