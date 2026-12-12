@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Link Kısaltıcı</title>
+<style>
+  :root {
+    --bg: #f5f7fa;
+    --card: #ffffff;
+    --text: #1d2433;
+    --muted: #5b6474;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --border: #dde2ea;
+    --danger: #b42318;
+    --danger-bg: #fef3f2;
+    --danger-border: #fecdca;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  .wrap, main { max-width: 960px; margin: 0 auto; }
+  header { border-bottom: 1px solid var(--border); background: var(--card); }
+  header .wrap { padding: 26px 16px 20px; }
+  h1 { margin: 0; font-size: clamp(1.5rem, 4vw, 2rem); letter-spacing: -0.02em; }
+  .subtitle { margin: 4px 0 0; color: var(--muted); font-size: .95rem; }
+  main { padding: 20px 16px 48px; display: grid; gap: 20px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+  }
+  h2 { margin: 0 0 14px; font-size: 1.15rem; }
+  h3 { margin: 0 0 8px; font-size: 1rem; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+  .field.full { grid-column: 1 / -1; }
+  label { display: block; margin-bottom: 6px; font-size: .9rem; font-weight: 600; }
+  .hint { font-weight: 400; color: var(--muted); font-size: .82rem; }
+  input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+  }
+  input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+  .form-actions { margin-top: 14px; }
+  button { font: inherit; cursor: pointer; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .primary {
+    padding: 10px 22px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  .primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .primary:disabled { opacity: .6; cursor: default; }
+  .secondary {
+    padding: 8px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--text);
+    font-size: .9rem;
+  }
+  .secondary:hover { background: #f8fafc; border-color: #b9c3d4; }
+  .alert {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border: 1px solid var(--danger-border);
+    border-radius: 8px;
+    background: var(--danger-bg);
+    color: var(--danger);
+    font-size: .9rem;
+    display: grid;
+    gap: 4px;
+    overflow-wrap: anywhere;
+  }
+  [hidden] { display: none !important; }
+  .result {
+    margin-top: 18px;
+    padding: 14px;
+    border: 1px solid #c7dcff;
+    border-radius: 10px;
+    background: #f0f6ff;
+  }
+  .short-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .short-url {
+    min-width: 0;
+    color: var(--accent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .95rem;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
+  .short-url:hover { text-decoration: underline; }
+  .note { margin: 8px 0 0; color: var(--muted); font-size: .85rem; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .toolbar h2 { margin: 0; }
+  .link-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  .link-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .link-main { flex: 1 1 320px; min-width: 0; display: grid; gap: 4px; }
+  .short-link {
+    color: var(--accent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-weight: 600;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
+  .short-link:hover { text-decoration: underline; }
+  .target-link {
+    color: var(--muted);
+    font-size: .88rem;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .target-link:hover { color: var(--text); text-decoration: underline; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; color: var(--muted); font-size: .82rem; }
+  .meta strong { color: var(--text); }
+  .link-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .empty { margin: 8px 0 0; color: var(--muted); font-size: .92rem; }
+  .stat-total { margin: 0 0 14px; }
+  .chart { display: grid; gap: 8px; }
+  .chart-row { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: .85rem; }
+  .chart-date { color: var(--muted); white-space: nowrap; }
+  .chart-track { height: 14px; border-radius: 6px; background: #eef1f6; overflow: hidden; }
+  .chart-bar { height: 100%; min-width: 2px; border-radius: 6px; background: var(--accent); }
+  .chart-count { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+  dialog {
+    width: min(620px, calc(100vw - 24px));
+    max-height: 85vh;
+    margin: auto;
+    padding: 20px;
+    border: none;
+    border-radius: 14px;
+    background: var(--card);
+    color: var(--text);
+    box-shadow: 0 20px 50px rgba(15, 23, 42, .25);
+    overflow: auto;
+  }
+  dialog::backdrop { background: rgba(15, 23, 42, .45); }
+  .dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .dialog-head h2 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+  .close-btn {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--muted);
+    font-size: 1.2rem;
+    line-height: 1;
+  }
+  .close-btn:hover { background: #f8fafc; color: var(--text); }
+  .qr-image {
+    display: block;
+    width: min(260px, 100%);
+    height: auto;
+    margin: 0 auto 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+  }
+  .qr-link {
+    display: block;
+    color: var(--accent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .9rem;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
+  .qr-link:hover { text-decoration: underline; }
+  @media (max-width: 480px) {
+    .card { padding: 16px; }
+    .chart-row { grid-template-columns: 74px minmax(0, 1fr) auto; gap: 8px; font-size: .78rem; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Link Kısaltıcı</h1>
+    <p class="subtitle">Uzun bağlantıları kısa ve paylaşılabilir hâle getirin.</p>
+  </div>
+</header>
+
+<main>
+  <section class="card" aria-labelledby="create-title">
+    <h2 id="create-title">Yeni link</h2>
+    <form id="link-form">
+      <div class="form-grid">
+        <div class="field full">
+          <label for="url">URL <span class="hint">(zorunlu)</span></label>
+          <input id="url" name="url" type="url" required maxlength="2048"
+                 placeholder="https://ornek.com/uzun-bir-adres"
+                 autocomplete="url" inputmode="url">
+        </div>
+        <div class="field">
+          <label for="alias">Özel kısa ad <span class="hint">(isteğe bağlı)</span></label>
+          <input id="alias" name="alias" type="text" minlength="3" maxlength="32"
+                 pattern="[A-Za-z0-9_\-]{3,32}" placeholder="ornek-ad"
+                 autocomplete="off" spellcheck="false"
+                 title="3-32 karakter; harf, rakam, _ ve - kullanılabilir">
+        </div>
+        <div class="field">
+          <label for="expires">Geçerlilik (gün) <span class="hint">(isteğe bağlı)</span></label>
+          <input id="expires" name="expires_days" type="number" min="1" max="3650" step="1"
+                 inputmode="numeric" placeholder="30">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button id="submit-btn" class="primary" type="submit">Kısalt</button>
+      </div>
+      <div id="form-msg" class="alert" role="alert" hidden></div>
+    </form>
+
+    <div id="result" class="result" hidden>
+      <h3>Linkiniz hazır</h3>
+      <div class="short-row">
+        <a id="result-link" class="short-url" target="_blank" rel="noopener noreferrer"></a>
+        <button id="copy-btn" class="secondary" type="button">Kopyala</button>
+      </div>
+      <p id="copy-msg" class="note" role="status"></p>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="list-title">
+    <div class="toolbar">
+      <h2 id="list-title">Linkler</h2>
+      <button id="refresh-btn" class="secondary" type="button">Yenile</button>
+    </div>
+    <div id="list-msg" class="alert" role="alert" hidden></div>
+    <ul id="link-list" class="link-list"></ul>
+    <p id="empty-state" class="empty" hidden>Henüz link yok. İlk linkinizi yukarıdan oluşturun.</p>
+  </section>
+</main>
+
+<dialog id="detail-dialog" aria-labelledby="detail-title">
+  <div class="dialog-head">
+    <h2 id="detail-title"></h2>
+    <form method="dialog">
+      <button class="close-btn" type="submit" aria-label="Pencereyi kapat" title="Kapat">×</button>
+    </form>
+  </div>
+  <div id="detail-body"></div>
+</dialog>
+
+<script src="/static/app.js" defer></script>
+</body>
+</html>
