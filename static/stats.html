@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>İstatistik</title>
+<script>
+  (function(){
+    try {
+      var t = localStorage.getItem("theme");
+      if (t === "dark" || t === "light") document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="wrap">
+  <div class="head-row">
+    <div>
+      <h1>Link kısaltıcı</h1>
+      <p class="tagline">Tıklamaları sayan kısa linkler</p>
+    </div>
+    <nav aria-label="Sayfalar"><a href="/">Ana sayfa</a><a href="/linkler">Linklerim</a><a href="/istatistik" aria-current="page">İstatistik</a></nav>
+    <button id="theme-toggle" class="icon-btn" type="button" aria-label="Temayı değiştir">◐</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <h2 id="stats-title" class="page-title">İstatistik</h2>
+  <section class="summary" aria-label="Özet">
+    <span class="sum">
+      <span class="sum-label">Link</span>
+      <span id="sum-links" class="sum-value">0</span>
+    </span>
+    <span class="sum">
+      <span class="sum-label">Tıklama</span>
+      <span id="sum-clicks" class="sum-value">0</span>
+    </span>
+    <span class="sum">
+      <span class="sum-label">Bugün</span>
+      <span id="sum-today" class="sum-value">0</span>
+    </span>
+    <span class="sum">
+      <span class="sum-label">En çok tıklanan</span>
+      <span id="sum-top" class="sum-value" title="">—</span>
+    </span>
+  </section>
+  <div id="stats-body" class="panel"></div>
+  <section id="top-section" aria-labelledby="top-title">
+    <div class="toolbar"><h2 id="top-title">En çok tıklananlar</h2></div>
+    <div id="list-msg" class="alert" role="alert" hidden></div>
+    <ul id="link-list" class="link-list" data-limit="5" data-sort="clicks"></ul>
+    <p id="empty-state" class="empty" hidden>Henüz link yok.</p>
+  </section>
+</main>
+
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+<dialog id="detail-dialog" aria-labelledby="detail-title">
+  <div class="dialog-head">
+    <h2 id="detail-title"></h2>
+    <form method="dialog">
+      <button class="close-btn" type="submit" aria-label="Pencereyi kapat" title="Kapat">×</button>
+    </form>
+  </div>
+  <div id="detail-body"></div>
+</dialog>
+<script src="/static/app.js" defer></script>
+</body>
+</html>

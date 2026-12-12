@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import html
 import io
 import re
 import secrets
@@ -12,14 +13,16 @@ from urllib.parse import parse_qs, urlsplit
 
 import qrcode
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, field_validator
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import db
 
 ALIAS_RE = re.compile(r"[A-Za-z0-9_-]{3,32}")
-FORBIDDEN_ALIASES = {"api", "static"}
+FORBIDDEN_ALIASES = {"api", "static", "linkler", "istatistik"}
 CODE_ALPHABET = string.ascii_letters + string.digits
 STATIC_DIR = Path(__file__).with_name("static")
 
@@ -31,6 +34,23 @@ MAX_FORM_BYTES = 4096
 
 app = FastAPI(title="Link Kısaltıcı")
 db.init_db()
+
+
+@app.exception_handler(StarletteHTTPException)
+async def html_errors(request: Request, exc: StarletteHTTPException):
+    """API JSON döner; tarayıcıda açılan adresler okunur bir sayfa alır."""
+    if request.url.path.startswith(("/api", "/static")):
+        return await http_exception_handler(request, exc)
+    message = "Bu adreste bir link yok." if exc.status_code == 404 else str(exc.detail)
+    page = (
+        '<!doctype html><html lang="tr"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f"<title>{exc.status_code}</title>"
+        '<link rel="stylesheet" href="/static/style.css"></head><body>'
+        f'<main class="wrap error-page"><h1>{exc.status_code}</h1><p>{html.escape(message)}</p>'
+        '<a class="secondary" href="/">Ana sayfaya dön</a></main></body></html>'
+    )
+    return HTMLResponse(page, status_code=exc.status_code, headers=exc.headers)
 
 app.mount(
     "/static",
@@ -315,48 +335,42 @@ def list_links(conn: sqlite3.Connection = Depends(get_conn)):
     return [{**dict(row), "has_password": bool(row["has_password"])} for row in rows]
 
 
-def grouped_clicks(
-    conn: sqlite3.Connection, column: str, code: str
-) -> list[dict]:
-    rows = conn.execute(
-        f"""
-        SELECT COALESCE({column}, 'Bilinmiyor') AS name, COUNT(*) AS count
-        FROM clicks
-        WHERE code = ?
-        GROUP BY name
-        ORDER BY count DESC, name
-        """,
-        (code,),
+def click_stats(conn: sqlite3.Connection, code: Optional[str] = None) -> dict:
+    """Tek linkin (code verilirse) veya tüm linklerin tıklama dökümü."""
+    where, args = ("WHERE code = ?", (code,)) if code is not None else ("", ())
+
+    def grouped(column: str, fallback: str = "Bilinmiyor") -> list:
+        rows = conn.execute(
+            f"SELECT COALESCE({column}, '{fallback}') AS name, COUNT(*) AS count "
+            f"FROM clicks {where} GROUP BY name ORDER BY count DESC, name",
+            args,
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    daily = conn.execute(
+        f"SELECT substr(clicked_at, 1, 10) AS date, COUNT(*) AS count "
+        f"FROM clicks {where} GROUP BY date ORDER BY date",
+        args,
     ).fetchall()
-    return [dict(row) for row in rows]
+    return {
+        "total": sum(row["count"] for row in daily),
+        "daily": [dict(row) for row in daily],
+        "browsers": grouped("browser"),
+        "devices": grouped("device"),
+        "referrers": grouped("referrer"),
+    }
+
+
+@app.get("/api/stats")
+def all_stats(conn: sqlite3.Connection = Depends(get_conn)):
+    return click_stats(conn)
 
 
 @app.get("/api/links/{code}/stats")
 def link_stats(code: str, conn: sqlite3.Connection = Depends(get_conn)):
     if conn.execute("SELECT 1 FROM links WHERE code = ?", (code,)).fetchone() is None:
         raise HTTPException(status_code=404, detail="Link bulunamadı")
-
-    total = conn.execute(
-        "SELECT COUNT(*) FROM clicks WHERE code = ?", (code,)
-    ).fetchone()[0]
-    daily = conn.execute(
-        """
-        SELECT substr(clicked_at, 1, 10) AS date, COUNT(*) AS count
-        FROM clicks
-        WHERE code = ?
-        GROUP BY date
-        ORDER BY date
-        """,
-        (code,),
-    ).fetchall()
-    return {
-        "code": code,
-        "total": total,
-        "daily": [dict(row) for row in daily],
-        "browsers": grouped_clicks(conn, "browser", code),
-        "devices": grouped_clicks(conn, "device", code),
-        "referrers": grouped_clicks(conn, "referrer", code),
-    }
+    return {"code": code, **click_stats(conn, code)}
 
 
 @app.get("/api/links/{code}/qr")
@@ -409,12 +423,26 @@ def summary(conn: sqlite3.Connection = Depends(get_conn)):
     }
 
 
+def page(name: str) -> FileResponse:
+    path = STATIC_DIR / name
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Sayfa bulunamadı")
+    return FileResponse(path)
+
+
 @app.get("/")
 def index():
-    index_file = STATIC_DIR / "index.html"
-    if not index_file.is_file():
-        raise HTTPException(status_code=404, detail="index.html bulunamadı")
-    return FileResponse(index_file)
+    return page("index.html")
+
+
+@app.get("/linkler")
+def links_page():
+    return page("links.html")
+
+
+@app.get("/istatistik")
+def stats_page():
+    return page("stats.html")
 
 
 @app.get("/{code}")

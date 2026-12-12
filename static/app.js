@@ -30,6 +30,9 @@
   const sumClicks = $("sum-clicks");
   const sumToday = $("sum-today");
   const sumTop = $("sum-top");
+  const filterSelect = $("filter");
+  const statsBody = $("stats-body");
+  const statsCode = new URLSearchParams(location.search).get("link");
 
   const FIELD_LABELS = {
     url: "URL",
@@ -58,6 +61,22 @@
   let listLoading = false;
   let queuedLoad = null;
   let detailRequest = 0;
+
+  /* ---------- Tema ---------- */
+
+  const themeBtn = $("theme-toggle");
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    themeBtn.textContent = theme === "dark" ? "☀" : "◐";
+    themeBtn.setAttribute("aria-label", theme === "dark" ? "Açık temaya geç" : "Koyu temaya geç");
+  }
+  applyTheme(document.documentElement.dataset.theme ||
+    (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+  themeBtn.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    applyTheme(next);
+    try { localStorage.setItem("theme", next); } catch (err) { /* depolama kapalı */ }
+  });
 
   function formatNumber(value) {
     const n = Number(value) || 0;
@@ -132,7 +151,7 @@
     input.focus();
   }
 
-  form.addEventListener("invalid", (event) => {
+  form?.addEventListener("invalid", (event) => {
     if (moreOptions && moreOptions.contains(event.target)) moreOptions.open = true;
   }, true);
 
@@ -191,6 +210,7 @@
   /* ---------- Özet ---------- */
 
   async function loadSummary(silent) {
+    if (!sumLinks) return;
     try {
       const res = await fetch("/api/summary", { cache: "no-store" });
       if (!res.ok) {
@@ -203,8 +223,8 @@
       sumToday.textContent = formatNumber(data.today_clicks);
       if (data.top && data.top.code) {
         const clicks = Number(data.top.clicks) || 0;
-        sumTop.textContent = String(data.top.code) + " — " + formatNumber(clicks);
-        sumTop.title = String(data.top.code) + " — " + formatNumber(clicks) + " tıklama";
+        sumTop.textContent = "/" + data.top.code + " (" + formatNumber(clicks) + ")";
+        sumTop.title = "/" + data.top.code + ", " + formatNumber(clicks) + " tıklama";
       } else {
         sumTop.textContent = "—";
         sumTop.title = "Henüz tıklama yok";
@@ -260,7 +280,7 @@
     actions.className = "link-actions";
     actions.append(
       actionButton("Kopyala", "Kopyala: " + shortUrl, () => copyShort(shortUrl)),
-      actionButton("İstatistik", "İstatistik: " + shortUrl, () => openStats(code)),
+      actionButton("İstatistik", "İstatistik: " + shortUrl, () => { location.href = "/istatistik?link=" + encodeURIComponent(code); }),
       actionButton("QR", "QR kod: " + shortUrl, () => openQr(code)),
       actionButton("Sil", "Sil: " + shortUrl, () => deleteLink(code), "btn-danger")
     );
@@ -269,27 +289,31 @@
     return item;
   }
 
-  function renderFiltered() {
-    const query = searchInput.value.trim().toLowerCase();
-    const items = query
-      ? allLinks.filter((link) =>
-          String(link.code).toLowerCase().includes(query) ||
-          String(link.url).toLowerCase().includes(query))
-      : allLinks;
+  function isClosed(link) {
+    const expired = link.expires_at && new Date(link.expires_at).getTime() <= Date.now();
+    const limit = Number(link.max_clicks) || 0;
+    return Boolean(expired) || (limit > 0 && (Number(link.clicks) || 0) >= limit);
+  }
 
-    linkList.replaceChildren();
-    if (items.length === 0) {
-      emptyState.textContent = allLinks.length === 0
-        ? "Henüz link yok. İlk linkinizi yukarıdan oluşturun."
-        : "Aramanızla eşleşen link yok.";
-      emptyState.hidden = false;
-      return;
-    }
-    emptyState.hidden = true;
-    for (const link of items) linkList.appendChild(buildLinkItem(link));
+  function renderFiltered() {
+    const query = searchInput ? searchInput.value.trim().toLowerCase() : "";
+    const filter = filterSelect ? filterSelect.value : "";
+    let items = allLinks.filter((link) =>
+      (String(link.code).toLowerCase().includes(query) || String(link.url).toLowerCase().includes(query)) &&
+      (filter !== "active" || !isClosed(link)) &&
+      (filter !== "closed" || isClosed(link)) &&
+      (filter !== "password" || link.has_password));
+    if (linkList.dataset.sort === "clicks") items.sort((a, b) => b.clicks - a.clicks);
+    const limit = Number(linkList.dataset.limit) || 0;
+    if (limit) items = items.slice(0, limit);
+
+    linkList.replaceChildren(...items.map(buildLinkItem));
+    emptyState.textContent = allLinks.length === 0 ? "Henüz link yok." : "Aramanızla eşleşen link yok.";
+    emptyState.hidden = items.length > 0;
   }
 
   async function loadLinks(options) {
+    if (!linkList) return;
     const silent = !!(options && options.silent);
     if (listLoading) {
       queuedLoad = options || {};
@@ -339,6 +363,7 @@
       toast("Link silindi.", "success");
       loadLinks({ silent: true });
       loadSummary(true);
+      loadStats();
     } catch (err) {
       toast("Link silinemedi. Sunucuya ulaşılamıyor.", "error");
     }
@@ -386,15 +411,6 @@
     } else {
       dialog.setAttribute("open", "");
     }
-  }
-
-  function showDetailError(message, token) {
-    if (token !== detailRequest) return;
-    const alert = document.createElement("div");
-    alert.className = "alert";
-    alert.setAttribute("role", "alert");
-    alert.textContent = message;
-    detailBody.replaceChildren(alert);
   }
 
   function svgEl(name) {
@@ -563,61 +579,45 @@
     return section;
   }
 
-  async function openStats(code) {
-    const token = ++detailRequest;
-    detailTitle.textContent = "İstatistik — " + code;
-    detailBody.replaceChildren();
-    const loading = document.createElement("p");
-    loading.className = "note";
-    loading.textContent = "Yükleniyor…";
-    detailBody.appendChild(loading);
-    showDialog();
-
-    let res;
-    try {
-      res = await fetch("/api/links/" + encodeURIComponent(code) + "/stats", { cache: "no-store" });
-    } catch (err) {
-      showDetailError("İstatistik yüklenemedi. Sunucuya ulaşılamıyor.", token);
-      return;
-    }
-    if (token !== detailRequest) return;
-    if (!res.ok) {
-      const messages = await parseErrorResponse(res);
-      showDetailError(messages.join(" "), token);
-      return;
-    }
+  async function loadStats() {
+    if (!statsBody) return;
+    const url = statsCode ? "/api/links/" + encodeURIComponent(statsCode) + "/stats" : "/api/stats";
     let data;
     try {
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) {
+        setAlert(statsBody, await parseErrorResponse(res));
+        statsBody.className = "alert";
+        return;
+      }
       data = await res.json();
     } catch (err) {
-      showDetailError("İstatistik okunamadı.", token);
+      statsBody.textContent = "İstatistik yüklenemedi. Sunucuya ulaşılamıyor.";
       return;
     }
-    if (token !== detailRequest) return;
-
     const total = Number(data.total) || 0;
-    const daily = Array.isArray(data.daily) ? data.daily : [];
-
     const summary = document.createElement("p");
     summary.className = "stat-total";
-    summary.append("Toplam tıklama: ");
-    const totalStrong = document.createElement("strong");
-    totalStrong.textContent = formatNumber(total);
-    summary.appendChild(totalStrong);
-
-    detailBody.replaceChildren(
+    summary.textContent = "Toplam tıklama: " + formatNumber(total);
+    statsBody.replaceChildren(
       summary,
-      buildDailyChart(daily, total),
+      buildDailyChart(data.daily, total),
       buildBarSection("Tarayıcılar", data.browsers),
       buildBarSection("Cihazlar", data.devices),
       buildBarSection("Kaynaklar", data.referrers)
     );
   }
 
+  if (statsBody && statsCode) {
+    $("stats-title").textContent = "/" + statsCode + " istatistikleri";
+    document.querySelector(".summary").hidden = true;
+    $("top-section").hidden = true;
+  }
+
   function openQr(code) {
     const token = ++detailRequest;
     const shortUrl = shortUrlFor(code);
-    detailTitle.textContent = "QR kod — " + code;
+    detailTitle.textContent = code + " için QR kod";
     detailBody.replaceChildren();
 
     const img = document.createElement("img");
@@ -638,7 +638,9 @@
     const link = externalLink("qr-link", shortUrl, shortUrl);
     const note = document.createElement("p");
     note.className = "note";
-    note.textContent = "Bu kodu telefon kamerasıyla okutabilirsiniz.";
+    note.textContent = location.hostname === "localhost" || location.hostname === "127.0.0.1"
+      ? "Bu kod localhost adresini içerir; telefondan açılmaz."
+      : "Bu kodu telefon kamerasıyla okutabilirsiniz.";
 
     detailBody.append(img, link, note);
     showDialog();
@@ -646,7 +648,7 @@
 
   /* ---------- Form ---------- */
 
-  form.addEventListener("submit", async (event) => {
+  form?.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!form.reportValidity()) return;
 
@@ -723,7 +725,7 @@
     }
   });
 
-  copyBtn.addEventListener("click", async () => {
+  copyBtn?.addEventListener("click", async () => {
     if (!lastShort) return;
     const ok = await copyText(lastShort);
     copyMsg.textContent = ok
@@ -740,16 +742,19 @@
     }, 2500);
   });
 
-  searchInput.addEventListener("input", renderFiltered);
-  refreshBtn.addEventListener("click", () => {
+  searchInput?.addEventListener("input", renderFiltered);
+  filterSelect?.addEventListener("change", renderFiltered);
+  refreshBtn?.addEventListener("click", () => {
     loadLinks({ silent: false });
     loadSummary(false);
   });
   window.addEventListener("focus", () => {
     loadLinks({ silent: true });
     loadSummary(true);
+    loadStats();
   });
 
   loadLinks({ silent: false });
   loadSummary(false);
+  loadStats();
 })();

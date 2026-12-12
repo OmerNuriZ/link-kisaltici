@@ -17,6 +17,7 @@ Verilen bir URL için rastgele 6 karakterlik bir kod ya da seçilen özel bir k�
 - Şifreli link (scrypt ile hash'lenir) ve tıklama sınırı
 - Tarayıcı, cihaz ve kaynak istatistiği (IP adresi saklanmaz)
 - Link silme ve arama, özet kutuları, koyu/açık tema
+- Üç sayfa: ana sayfa, linklerim (arama ve süzme), istatistik; okunur 404/410 sayfaları
 
 ## Teknoloji
 
@@ -69,6 +70,8 @@ pytest
 | `POST` | `/{code}` | Şifreli linkte şifreyi doğrular |
 | `DELETE` | `/api/links/{code}` | Linki ve tıklamalarını siler → `204` |
 | `GET` | `/api/summary` | Toplam link, tıklama, bugünkü tıklama, en popüler link |
+| `GET` | `/api/stats` | Tüm linklerin tıklama dökümü |
+| `GET` | `/linkler`, `/istatistik` | Diğer sayfalar |
 
 Kullanımda olan bir `alias` için `409`, bulunmayan bir kod için `404`, süresi dolmuş bir link için `410` döner.
 
@@ -100,6 +103,7 @@ For a given URL it generates a random 6-character code or uses a custom alias. R
 - Password-protected links (hashed with scrypt) and click limits
 - Browser, device and referrer statistics (no IP addresses stored)
 - Delete and search links, summary cards, dark/light theme
+- Three pages: home, my links (search and filter), statistics; readable 404/410 pages
 
 ## Tech stack
 
@@ -152,6 +156,8 @@ pytest
 | `POST` | `/{code}` | Checks the password of a protected link |
 | `DELETE` | `/api/links/{code}` | Deletes the link and its clicks → `204` |
 | `GET` | `/api/summary` | Total links, clicks, today's clicks, most popular link |
+| `GET` | `/api/stats` | Click breakdown across all links |
+| `GET` | `/linkler`, `/istatistik` | Other pages |
 
 An alias already in use returns `409`, an unknown code returns `404`, and an expired link returns `410`.
 

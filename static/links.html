@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Linklerim</title>
+<script>
+  (function(){
+    try {
+      var t = localStorage.getItem("theme");
+      if (t === "dark" || t === "light") document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="wrap">
+  <div class="head-row">
+    <div>
+      <h1>Link kısaltıcı</h1>
+      <p class="tagline">Tıklamaları sayan kısa linkler</p>
+    </div>
+    <nav aria-label="Sayfalar"><a href="/">Ana sayfa</a><a href="/linkler" aria-current="page">Linklerim</a><a href="/istatistik">İstatistik</a></nav>
+    <button id="theme-toggle" class="icon-btn" type="button" aria-label="Temayı değiştir">◐</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section aria-labelledby="list-title">
+    <div class="toolbar">
+      <h2 id="list-title" class="page-title">Linklerim</h2>
+      <button id="refresh-btn" class="secondary" type="button">Yenile</button>
+    </div>
+    <div class="filters">
+      <div class="search-field">
+        <label for="search">Ara</label>
+        <input id="search" type="search" placeholder="Kısa ad veya adres" autocomplete="off">
+      </div>
+      <select id="filter" aria-label="Linkleri süz">
+        <option value="">Tüm linkler</option>
+        <option value="active">Aktif</option>
+        <option value="closed">Süresi veya sınırı dolan</option>
+        <option value="password">Şifreli</option>
+      </select>
+    </div>
+    <div id="list-msg" class="alert" role="alert" hidden></div>
+    <ul id="link-list" class="link-list"></ul>
+    <p id="empty-state" class="empty" hidden>Henüz link yok.</p>
+  </section>
+</main>
+
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+<dialog id="detail-dialog" aria-labelledby="detail-title">
+  <div class="dialog-head">
+    <h2 id="detail-title"></h2>
+    <form method="dialog">
+      <button class="close-btn" type="submit" aria-label="Pencereyi kapat" title="Kapat">×</button>
+    </form>
+  </div>
+  <div id="detail-body"></div>
+</dialog>
+<script src="/static/app.js" defer></script>
+</body>
+</html>

@@ -728,3 +728,17 @@ def test_click_limit_check_and_insert_use_single_statement(client):
     finally:
         conn.close()
     assert count == 1
+
+
+def test_pages_stats_and_html_errors(client):
+    client.post("/api/links", json={"url": "https://example.com", "alias": "abc"})
+    client.get("/abc", follow_redirects=False)
+    for path in ("/", "/linkler", "/istatistik"):
+        assert client.get(path).headers["content-type"].startswith("text/html")
+    assert client.get("/api/stats").json()["total"] == 1
+    missing = client.get("/yokboyle")
+    assert missing.status_code == 404 and "text/html" in missing.headers["content-type"]
+    assert client.get("/api/links/yok/stats").json()["detail"]
+    for reserved in ("linkler", "istatistik"):
+        body = {"url": "https://example.com", "alias": reserved}
+        assert client.post("/api/links", json=body).status_code == 422
